@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<title>Murshid Setup</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo-tile"><img src="assets/logo.png" alt="مرشد" /></div>
+      <h1>مرشد</h1>
+      <p class="tagline">تطبيق المرشد التربوي</p>
+    </div>
+
+    <div class="steps" id="steps">
+      <div class="step active" data-step="0"><span class="dot"></span><span>الترحيب</span></div>
+      <div class="step" data-step="1"><span class="dot"></span><span>خيارات التثبيت</span></div>
+      <div class="step" data-step="2"><span class="dot"></span><span>جاري التثبيت</span></div>
+      <div class="step" data-step="3"><span class="dot"></span><span>اكتمل التثبيت</span></div>
+    </div>
+
+    <div class="side-footer">
+      <span>الإصدار <b id="side-version">2.2.3</b></span>
+      <span>jalalamanj.online</span>
+    </div>
+  </aside>
+
+  <main class="content">
+    <!-- Welcome -->
+    <section class="page active" data-page="0">
+      <div class="page-head">
+        <h2>تثبيت تطبيق مرشد</h2>
+        <p>مرحبًا بك في معالج تثبيت تطبيق مرشد على جهازك.</p>
+      </div>
+
+      <div class="hero-illustration">
+        <div class="laptop">
+          <div class="laptop-screen">
+            <div class="mini-brand">
+              <img src="assets/logo.png" alt="" />
+              <span>مرشد</span>
+            </div>
+            <div class="mini-lines"><i></i><i></i><i></i></div>
+          </div>
+          <div class="laptop-base"></div>
+        </div>
+      </div>
+
+      <div class="feature-row">
+        <div class="feature">
+          <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+          <span>تقارير وإحصائيات</span>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 20c0-2.5 1.4-4.6 3.5-5.5"/></svg>
+          <span>إدارة الطلبة</span>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5"/></svg>
+          <span>أدوات إرشادية</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="start">تثبيت الآن <span class="arrow">‹</span></button>
+        <button class="btn ghost" id="cancel-welcome">إلغاء</button>
+      </div>
+    </section>
+
+    <!-- Options -->
+    <section class="page" data-page="1">
+      <div class="page-head">
+        <h2>خيارات التثبيت</h2>
+        <p>حدد موقع التثبيت والخيارات المطلوبة.</p>
+      </div>
+
+      <div class="field-block">
+        <label>موقع التثبيت</label>
+        <div class="path-row">
+          <button class="btn small ghost" id="browse">تغيير</button>
+          <input id="install-path" type="text" dir="ltr" spellcheck="false" />
+        </div>
+      </div>
+
+      <label class="check-card">
+        <input type="checkbox" id="desktop" checked />
+        <span class="box"></span>
+        <span>إنشاء اختصار على سطح المكتب</span>
+      </label>
+
+      <label class="check-card">
+        <input type="checkbox" id="startmenu" checked />
+        <span class="box"></span>
+        <span>إضافة إلى قائمة ابدأ</span>
+      </label>
+
+      <label class="check-card">
+        <input type="checkbox" id="launch" />
+        <span class="box"></span>
+        <span>تشغيل التطبيق بعد اكتمال التثبيت</span>
+      </label>
+
+      <label class="license-row">
+        <input type="checkbox" id="license" checked />
+        <span>أوافق على <button type="button" class="link" id="eula">اتفاقية ترخيص المستخدم</button></span>
+      </label>
+
+      <p class="error" id="options-error"></p>
+
+      <div class="actions">
+        <button class="btn ghost" id="back">السابق <span class="arrow">›</span></button>
+        <button class="btn primary" id="install">تثبيت <span class="arrow">‹</span></button>
+      </div>
+    </section>
+
+    <!-- Progress -->
+    <section class="page" data-page="2">
+      <div class="page-head">
+        <h2>جارٍ تثبيت مرشد</h2>
+        <p>يرجى الانتظار حتى تكتمل عملية التثبيت.</p>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-top">
+          <span id="progress-text">جارٍ تجهيز الملفات…</span>
+          <b id="progress-percent">0%</b>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-note">قد يستغرق التثبيت بعض الوقت. لا تغلق النافذة.</div>
+      </div>
+    </section>
+
+    <!-- Finish -->
+    <section class="page" data-page="3">
+      <div class="finish-icon">
+        <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+      </div>
+      <div class="page-head center">
+        <h2>اكتمل تثبيت مرشد</h2>
+        <p>تم تثبيت التطبيق بنجاح على جهازك. يمكنك البدء بإدارة سجلاتك الآن.</p>
+      </div>
+
+      <label class="check-card finish-option">
+        <input type="checkbox" id="finish-launch" checked />
+        <span class="box"></span>
+        <span>تشغيل مرشد الآن</span>
+      </label>
+
+      <div class="actions">
+        <button class="btn primary wide" id="finish">إغلاق المعالج</button>
+      </div>
+    </section>
+    <div class="window-controls">
+      <button class="win-btn" id="minimize" aria-label="تصغير">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+      </button>
+      <button class="win-btn close" id="close" aria-label="إغلاق">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+  </main>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>

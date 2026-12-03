@@ -1,0 +1,8 @@
+{
+  "name": "murshid-setup",
+  "version": "2.2.3",
+  "private": true,
+  "description": "Murshid Setup",
+  "main": "main.cjs",
+  "author": "Pandara Tech"
+}

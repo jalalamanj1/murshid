@@ -147,7 +147,7 @@ export default function App() {
   const [todoInitialAction, setTodoInitialAction] = useState<'new' | null>(null);
   const [studentInitialAction, setStudentInitialAction] = useState<'add' | null>(null);
   
-  const [appVersion, setAppVersion] = useState('2.2.2');
+  const [appVersion, setAppVersion] = useState('2.2.3');
   const [profile, setProfile] = useState<CounselorProfile>({
     fullName: '',
     schoolName: '',

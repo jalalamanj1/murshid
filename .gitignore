@@ -23,3 +23,8 @@ data/
 release-build/
 release-out/
 release-trial/
+
+release-setup/
+installer-ui/engine.exe
+installer-ui/node_modules/
+

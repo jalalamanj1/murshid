@@ -24,3 +24,8 @@
 !ifndef MUI_FINISHPAGE_TEXT
   !define MUI_FINISHPAGE_TEXT "تم تثبيت تطبيق مرشد بنجاح على جهازك.$\r$\n$\r$\nيمكنك تشغيل التطبيق الآن والبدء بإدارة سجلاتك. تبقى بياناتك محفوظة على جهازك."
 !endif
+
+; Show the branded welcome page before the license.
+!macro customWelcomePage
+  !insertmacro MUI_PAGE_WELCOME
+!macroend

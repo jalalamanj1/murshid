@@ -1,7 +1,7 @@
 {
   "name": "murshid",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.2",
   "main": "electron/main.cjs",
   "author": "Pandara Tech",
   "description": "مرشد - المرشد التربوي العراقي المتكامل",
@@ -102,7 +102,9 @@
       ],
       "displayLanguageSelector": false,
       "license": "installer/license.rtf",
+      "installerHeader": "installer/header.bmp",
       "installerSidebar": "installer/sidebar.bmp",
+      "include": "installer/design.nsh",
       "uninstallerSidebar": "installer/uninstallerSidebar.bmp"
     },
     "linux": {

@@ -349,6 +349,8 @@ export async function submitActivationRequest(
       let message = 'تعذر إرسال طلب التنشيط. يرجى المحاولة مرة أخرى.';
       if (error.code === 'P0002') {
         message = 'مفتاح التطبيق غير مسجل في نظام التفعيل.';
+      } else if (error.code === 'P0003' || error.message?.includes('DEVICE_BLOCKED')) {
+        message = 'تم حظر هذا الجهاز من إرسال طلبات التفعيل. يرجى التواصل مع الدعم لرفع الحظر.';
       } else if (error.code === '22023') {
         message = 'بيانات غير صالحة. يرجى مراجعة الحقول المطلوبة.';
       } else if (error.code === '22P02') {

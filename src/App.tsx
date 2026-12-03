@@ -11,6 +11,7 @@ import {
   loadRecords, 
   saveStudents, 
   saveRecords, 
+  saveProfile,
   resetApplicationData,
   loadCaseStudies,
   saveCaseStudies,
@@ -48,7 +49,7 @@ import ActivationGateView from './components/ActivationGateView';
 import PasscodeLockView from './components/PasscodeLockView';
 import RegistrationView from './components/RegistrationView';
 import DesktopWindow from './components/DesktopWindow';
-import DashboardView from './components/DashboardViewRedesigned';
+import DashboardViewMobile from './components/DashboardViewMobile';
 import RecordsListView from './components/RecordsListView';
 import StudentManagementView from './components/StudentManagementView';
 import BackupSyncView from './components/BackupSyncView';
@@ -68,18 +69,27 @@ import ParentLossRecordListView from './components/ParentLossRecordListView';
 import CaseStudyKeyGuideView from './components/CaseStudyKeyGuideView';
 import ExportSection from './components/ExportSection';
 import SettingsView from './components/SettingsView';
+import MoreView from './components/MoreView';
+import TodoView from './components/TodoView';
+import LibraryWorkspaceView from './components/LibraryWorkspaceView';
+import SubscriptionView from './components/SubscriptionView';
+import CertificatesView from './components/CertificatesView';
+import AboutView from './components/AboutView';
+import PremiumLockView from './components/PremiumLockView';
 import UpdatePrompt from './components/UpdatePrompt';
 import TrialExpiredView from './components/TrialExpiredView';
 import type { RecordImportResult } from './lib/recordFileImport';
 import { academicYear, toLatinDigits } from './lib/format';
 import { Theme, getStoredTheme, setTheme as persistTheme } from './lib/theme';
+import { markIdentityChanged } from './lib/identityLock';
 import {
   getActivationStatus,
   submitActivationRequest,
   type ActivationStatusResult,
-} from './lib/activationManager';
-import { runAutoBackupIfDue } from './lib/backupService';
+} from './lib/activationManager';import { runAutoBackupIfDue } from './lib/backupService';
 import { isAppLockEnabled } from './lib/appLock';
+import { loadTodos, saveTodos, type TodoTask } from './lib/todoStorage';
+import { showDesktopNotification } from './lib/desktopNotify';
 
 import { 
   Users, 
@@ -105,11 +115,23 @@ const EXPORT_FOLDERS: Record<ActiveModule, string> = {
   BACKUP: 'النسخ الاحتياطي',
   SETTINGS: 'الإعدادات',
   NOTIFICATIONS: 'التنبيهات',
+  LIBRARY: 'المكتبة',
+  MORE: 'المزيد',
+  SUBSCRIPTION: 'الاشتراك',
+  CERTIFICATES: 'الشهادات',
+  ABOUT: 'حول التطبيق',
+  TODO: 'المهام',
 };
 
 export default function App() {
   const [flowStage, setFlowStage] = useState<AppFlowStage>('SPLASH');
   const [activationStatus, setActivationStatus] = useState<ActivationStatusResult | null>(null);
+  const planTier: 'free' | 'temporary' | 'lifetime' =
+    activationStatus?.status === 'approved'
+      ? activationStatus.expiresAt
+        ? 'temporary'
+        : 'lifetime'
+      : 'free';
   const activationCheckInFlight = useRef(false);
   const isRegisteredRef = useRef(false);
   const sessionUnlockedRef = useRef(!isAppLockEnabled());
@@ -121,8 +143,11 @@ export default function App() {
   const [trialExpired, setTrialExpired] = useState(false);
   const activeModuleRef = useRef<ActiveModule>('DASHBOARD');
   const [theme, setThemeState] = useState<Theme>(() => getStoredTheme());
+  const [todos, setTodos] = useState<TodoTask[]>(() => loadTodos());
+  const [todoInitialAction, setTodoInitialAction] = useState<'new' | null>(null);
+  const [studentInitialAction, setStudentInitialAction] = useState<'add' | null>(null);
   
-  const [appVersion, setAppVersion] = useState('1.2.5');
+  const [appVersion, setAppVersion] = useState('2.2.2');
   const [profile, setProfile] = useState<CounselorProfile>({
     fullName: '',
     schoolName: '',
@@ -135,6 +160,34 @@ export default function App() {
   useEffect(() => {
     isRegisteredRef.current = profile.isRegistered;
   }, [profile.isRegistered]);
+
+  // Persist tasks and schedule desktop reminders while the app is running.
+  useEffect(() => {
+    saveTodos(todos);
+    const timers: number[] = [];
+    const now = Date.now();
+    for (const task of todos) {
+      if (task.completed || !task.reminder || !task.dueAt) continue;
+      const due = new Date(task.dueAt).getTime();
+      if (!Number.isFinite(due) || due <= now) continue;
+      const delay = Math.min(due - now, 2_147_483_647);
+      timers.push(
+        window.setTimeout(() => {
+          showDesktopNotification('تذكير بمهمة', task.title);
+        }, delay)
+      );
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [todos]);
+
+  // Hide student data from screen capture while the students section is open.
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    api?.setContentProtection?.(activeModule === 'STUDENTS');
+    return () => {
+      api?.setContentProtection?.(false);
+    };
+  }, [activeModule]);
 
   useEffect(() => {
     activeModuleRef.current = activeModule;
@@ -355,8 +408,8 @@ export default function App() {
         case 'expired':
         case 'invalid':
         default:
-          // Any non-approved state blocks the app and returns to activation.
-          setFlowStage('ACTIVATION');
+          // The app is usable on the free plan; a licence only unlocks the
+          // premium sections. Never block the workspace.
           break;
       }
     } finally {
@@ -426,9 +479,12 @@ export default function App() {
       return;
     }
     await checkActivationStatus();
-    // If the status could not be verified (offline/API error) keep the app
-    // blocked on the activation screen instead of entering the workspace.
-    setFlowStage((prev) => (prev === 'SPLASH' ? 'ACTIVATION' : prev));
+    const p = loadProfile();
+    setFlowStage((prev) => {
+      if (prev !== 'SPLASH') return prev;
+      if (isAppLockEnabled() && !sessionUnlockedRef.current) return 'LOCK';
+      return p.isRegistered ? 'MAIN' : 'REGISTRATION';
+    });
   };
 
   const handleActivationSubmit = async (data: {
@@ -445,8 +501,35 @@ export default function App() {
     void checkActivationStatus();
   };
 
+  const handleSubscriptionSubmit = async (data: {
+    fullName: string;
+    phone: string;
+    city: string;
+    address: string;
+    notes: string;
+    plan: { requestLabel: string; price: number };
+  }) => {
+    const additionalInfo = [
+      `الخطة المطلوبة: ${data.plan.requestLabel} — ${data.plan.price.toLocaleString('en-US')} د.ع`,
+      `العنوان: ${data.address}`,
+      `الاسم كما في سوبر كي / ملاحظات: ${data.notes}`,
+    ].join('\n');
+    const result = await submitActivationRequest(data.fullName, data.phone, data.city, additionalInfo);
+    if (!result.success) {
+      throw new Error(result.error || 'تعذر إرسال طلب الاشتراك.');
+    }
+    void checkActivationStatus();
+  };
+
+  const handleSaveProfileChanges = (next: Partial<CounselorProfile>) => {
+    const updated = { ...profile, ...next };
+    setProfile(updated);
+    saveProfile(updated);
+  };
+
   const handleRegistered = (prof: CounselorProfile) => {
     setProfile(prof);
+    markIdentityChanged();
     setFlowStage('MAIN');
   };
 
@@ -652,27 +735,28 @@ export default function App() {
         }
 
         return (
-          <DashboardView 
-            profile={profile} 
-            students={students} 
-            records={records} 
+          <DashboardViewMobile
+            profile={profile}
+            students={students}
+            records={records}
+            extraRecords={
+              healthRecords.length +
+              parentLossRecords.length +
+              caseStudies.length +
+              specialCases.length +
+              counselingSessions.length
+            }
+            tier={planTier}
+            todosCount={todos.filter((task) => !task.completed).length}
             onNavigate={handleNavigate}
-            onQuickAddStudent={() => setActiveModule('STUDENTS')}
-            onQuickAddRecord={() => setActiveModule('RECORDS')}
-            onAddRecord={(newRecord) => {
-              const updated = [newRecord, ...records];
-              setRecords(updated);
-              saveRecords(updated);
+            onQuickAddTodo={() => {
+              setTodoInitialAction('new');
+              handleNavigate('TODO');
             }}
-            onDeleteRecord={(recordId) => {
-              const updated = records.filter(r => r.id !== recordId);
-              setRecords(updated);
-              saveRecords(updated);
+            onQuickAddStudent={() => {
+              setStudentInitialAction('add');
+              handleNavigate('STUDENTS');
             }}
-                    onClearStudentsAndCases={handleClearStudentsAndCases}
-            onOpenRecordsForType={openRecordList}
-            onCreateRecordForType={openRecordForm}
-            recordCounts={dashboardRecordCounts}
           />
         );
 
@@ -707,6 +791,8 @@ export default function App() {
             onDeleteStudents={deleteStudents}
             getStudentRelatedCount={relatedRecordCount}
             onOpenRecords={() => setActiveModule('RECORDS')}
+            initialAction={studentInitialAction}
+            onClearInitialAction={() => setStudentInitialAction(null)}
           />
         );
 
@@ -1210,6 +1296,54 @@ export default function App() {
           </div>
         );
 
+      case 'LIBRARY':
+        return planTier === 'free' ? (
+          <PremiumLockView
+            title="المكتبة في النسخة الكاملة"
+            description="مخاطبات التربية والملفات والدلائل متاحة في النسخة الكاملة من مُرشد."
+            onUpgrade={() => handleNavigate('SUBSCRIPTION')}
+          />
+        ) : (
+          <LibraryWorkspaceView />
+        );
+
+      case 'MORE':
+        return <MoreView profile={profile} tier={planTier} onNavigate={handleNavigate} />;
+
+      case 'TODO':
+        return (
+          <TodoView
+            tasks={todos}
+            initialAction={todoInitialAction}
+            onChange={setTodos}
+            onClearInitialAction={() => setTodoInitialAction(null)}
+          />
+        );
+
+      case 'SUBSCRIPTION':
+        return (
+          <SubscriptionView
+            status={activationStatus}
+            tier={planTier}
+            onRetry={() => void checkActivationStatus()}
+            onSubmit={handleSubscriptionSubmit}
+          />
+        );
+
+      case 'CERTIFICATES':
+        return planTier === 'free' ? (
+          <PremiumLockView
+            title="الشهادات في النسخة الكاملة"
+            description="إنشاء شهادات التقدير لكل طالب متاح في النسخة الكاملة من مُرشد."
+            onUpgrade={() => handleNavigate('SUBSCRIPTION')}
+          />
+        ) : (
+          <CertificatesView />
+        );
+
+      case 'ABOUT':
+        return <AboutView onNavigate={handleNavigate} />;
+
       case 'TEMPLATES':
         return <RepoLibraryView repoKey="covers" title="أغلفة السجلات" mode="covers" coverValues={coverValues} />;
 
@@ -1217,10 +1351,26 @@ export default function App() {
         return <BackupSyncView />;
 
       case 'DRIVE_LETTERS':
-        return <RepoLibraryView repoKey="letters" title="مخاطبات التربية" />;
+        return planTier === 'free' ? (
+          <PremiumLockView
+            title="مخاطبات التربية في النسخة الكاملة"
+            description="مكتبة المخاطبات الرسمية متاحة في النسخة الكاملة من مُرشد."
+            onUpgrade={() => handleNavigate('SUBSCRIPTION')}
+          />
+        ) : (
+          <RepoLibraryView repoKey="letters" title="مخاطبات التربية" />
+        );
 
       case 'DRIVE_FILES':
-        return <RepoLibraryView repoKey="files" title="الملفات" />;
+        return planTier === 'free' ? (
+          <PremiumLockView
+            title="الملفات والدلائل في النسخة الكاملة"
+            description="ملفات الوزارة والدلائل متاحة في النسخة الكاملة من مُرشد."
+            onUpgrade={() => handleNavigate('SUBSCRIPTION')}
+          />
+        ) : (
+          <RepoLibraryView repoKey="files" title="الملفات" />
+        );
 
       case 'NOTIFICATIONS':
         return (
@@ -1246,7 +1396,13 @@ export default function App() {
             saveFolder={saveFolder}
             onPickSaveFolder={handlePickSaveFolder}
             students={students}
+            onNavigate={handleNavigate}
+            tier={planTier}
+            onSaveProfile={handleSaveProfileChanges}
             onImportRecords={handleImportRecordResult}
+            activationStatus={activationStatus}
+            onRetryActivation={() => void checkActivationStatus()}
+            onSubmitSubscription={handleSubscriptionSubmit}
           />
         );
 
@@ -1262,16 +1418,6 @@ export default function App() {
 
   if (flowStage === 'SPLASH') {
     return <SplashView onComplete={handleSplashComplete} />;
-  }
-
-  if (flowStage === 'ACTIVATION') {
-    return (
-      <ActivationGateView
-        activationStatus={activationStatus}
-        onRetry={() => void checkActivationStatus()}
-        onSubmit={handleActivationSubmit}
-      />
-    );
   }
 
   if (flowStage === 'LOCK') {
@@ -1523,6 +1669,8 @@ export default function App() {
         onNavigate={handleNavigate}
         profile={profile}
         badges={{ ...moduleBadges, NOTIFICATIONS: unreadNotifications }}
+        tier={planTier}
+        onUpgrade={() => handleNavigate('SUBSCRIPTION')}
       >
         {renderActiveModuleContent()}
       </DesktopWindow>

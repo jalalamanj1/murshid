@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl" style="background:#0B4A38">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh;
+    background: linear-gradient(160deg, #0F5C46 0%, #0B4A38 55%, #073528 100%);
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    color: #F4F1E9;
+    position: relative;
+    overflow: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 72px 48px 64px;
+  }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid rgba(233,242,237,.18); }
+  .r1 { width: 420px; height: 420px; top: -180px; left: -160px; }
+  .r2 { width: 300px; height: 300px; bottom: -120px; right: -90px; background: rgba(255,255,255,.05); border: none; }
+  .gold { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: linear-gradient(90deg,#C9A227,#F2D06B,#C9A227); }
+  .frame {
+    position: absolute; inset: 28px; border: 2px solid rgba(201,162,39,.55); border-radius: 22px;
+  }
+  .logo {
+    width: 190px; height: 190px; border-radius: 44px; object-fit: cover;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35); margin-top: 40px; z-index: 2;
+  }
+  h1 { font-size: 86px; font-weight: 900; letter-spacing: -1px; margin-top: 42px; z-index: 2; }
+  .tag { font-size: 26px; color: rgba(233,242,237,.8); margin-top: 8px; z-index: 2; text-align: center; }
+  .divider { width: 120px; height: 3px; background: #C9A227; margin: 34px 0; z-index: 2; border-radius: 3px; }
+  .meta { margin-top: auto; text-align: center; z-index: 2; }
+  .meta p { font-size: 20px; color: rgba(233,242,237,.75); line-height: 1.9; }
+  .badge {
+    display: inline-block; margin-top: 18px; padding: 10px 26px; border-radius: 999px;
+    border: 2px solid rgba(201,162,39,.6); color: #F2D06B; font-size: 18px; font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <div class="ring r1"></div>
+  <div class="ring r2"></div>
+  <div class="frame"></div>
+  <div class="gold"></div>
+  <img class="logo" src="../../public/logo.png" alt="" />
+  <h1>مرشد</h1>
+  <p class="tag">نظام المرشد التربوي</p>
+  <div class="divider"></div>
+  <div class="meta">
+    <p>الإصدار 2.2.0</p>
+    <p>نسخة الحاسوب</p>
+    <span class="badge">jalalamanj.online</span>
+  </div>
+</body>
+</html>

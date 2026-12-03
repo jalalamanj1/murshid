@@ -1,33 +1,44 @@
 /**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- *
- * Redesigned Murshid settings window.
+ * Settings — desktop two-pane window: categories on the right, content on the left.
  */
-
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Settings,
-  Palette,
-  Moon,
-  Sun,
+  ArrowLeft,
+  Bell,
+  Check,
+  Crown,
   FolderOpen,
   HardDrive,
-  Lock,
-  ShieldCheck,
-  ShieldOff,
+  Info,
   KeyRound,
   Loader2,
-  Info,
+  Moon,
+  MonitorSmartphone,
+  Palette,
   RefreshCw,
-  ExternalLink,
+  School,
+  ShieldCheck,
+  ShieldOff,
+  Sun,
+  Type,
   Upload,
+  User,
+  Database,
 } from 'lucide-react';
-import type { CounselorProfile, Student } from '../types';
+import type { ActiveModule, CounselorProfile, Student } from '../types';
+import { getIdentityState, markIdentityChanged } from '../lib/identityLock';
+import { PROVINCES } from '../lib/provinces';
+import { ACADEMIC_YEARS, yearLabel } from '../lib/academicYears';
+import { getSecurityQuestion, setSecurityQuestion } from '../lib/appLock';
 import { Theme } from '../lib/theme';
+import { getFontScale, setFontScale, type FontScale } from '../lib/fontScale';
 import UpdateSettingsView from './UpdateSettingsView';
 import RecordsImportModal from './RecordsImportModal';
 import type { RecordImportResult } from '../lib/recordFileImport';
+import SubscriptionView from './SubscriptionView';
+import BackupSyncView from './BackupSyncView';
+import AboutView from './AboutView';
+import type { ActivationStatusResult } from '../lib/activationManager';
 import {
   isAppLockEnabled,
   enableAppLock,
@@ -45,9 +56,53 @@ interface SettingsViewProps {
   onPickSaveFolder: () => void;
   students?: Student[];
   onImportRecords?: (result: RecordImportResult) => number | void;
+  onNavigate?: (module: ActiveModule) => void;
+  tier?: 'free' | 'temporary' | 'lifetime';
+  onSaveProfile?: (next: Partial<CounselorProfile>) => void;
+  activationStatus?: ActivationStatusResult | null;
+  onRetryActivation?: () => void;
+  onSubmitSubscription?: (data: {
+    fullName: string;
+    phone: string;
+    city: string;
+    address: string;
+    notes: string;
+    plan: { requestLabel: string; price: number };
+  }) => Promise<void>;
 }
 
+type Section =
+  | 'profile'
+  | 'security'
+  | 'appearance'
+  | 'subscription'
+  | 'backup'
+  | 'about'
+  | 'updates'
+  | 'data';
 type LockMessage = { type: 'success' | 'error'; text: string } | null;
+
+const SECTIONS: { id: Section; title: string; subtitle: string; icon: typeof User }[] = [
+  { id: 'profile', title: 'الملف والمدرسة', subtitle: 'بيانات المرشد والمدرسة', icon: User },
+  { id: 'security', title: 'الأمان والخصوصية', subtitle: 'قفل التطبيق وسؤال الأمان', icon: ShieldCheck },
+  { id: 'appearance', title: 'المظهر والخط', subtitle: 'الثيم وحجم الخط ومجلد الحفظ', icon: Palette },
+  { id: 'subscription', title: 'الاشتراك', subtitle: 'خطتك الحالية والترقية', icon: Crown },
+  { id: 'backup', title: 'النسخ الاحتياطي', subtitle: 'تصدير واستيراد البيانات', icon: HardDrive },
+  { id: 'about', title: 'حول التطبيق', subtitle: 'المطوّر والمعلومات', icon: Info },
+  { id: 'updates', title: 'التحديثات', subtitle: 'إصدار التطبيق', icon: RefreshCw },
+  { id: 'data', title: 'استيراد السجلات', subtitle: 'ملفات السجلات الرسمية', icon: Database },
+];
+
+const SECURITY_QUESTIONS = [
+  'ما اسم مدرستك الابتدائية؟',
+  'ما اسم أول طالب سجلته؟',
+  'ما اسم مدينتك الأصلية؟',
+  'ما لقبك في العائلة؟',
+  'ما اسم حييك القديم؟',
+];
+
+const inputCls =
+  'w-full h-[44px] px-4 rounded-xl border border-input-border bg-input-bg text-text-main text-sm focus:outline-none focus:border-primary';
 
 export default function SettingsView({
   profile,
@@ -58,7 +113,14 @@ export default function SettingsView({
   onPickSaveFolder,
   students = [],
   onImportRecords,
+  onNavigate,
+  tier = 'free',
+  onSaveProfile,
+  activationStatus = null,
+  onRetryActivation,
+  onSubmitSubscription,
 }: SettingsViewProps) {
+  const [section, setSection] = useState<Section>('profile');
   const [showRecordsImport, setShowRecordsImport] = useState(false);
   const [lockEnabled, setLockEnabled] = useState(() => isAppLockEnabled());
   const [lockCurrent, setLockCurrent] = useState('');
@@ -66,13 +128,57 @@ export default function SettingsView({
   const [lockConfirm, setLockConfirm] = useState('');
   const [lockBusy, setLockBusy] = useState(false);
   const [lockMessage, setLockMessage] = useState<LockMessage>(null);
+  const [form, setForm] = useState({
+    schoolName: profile.schoolName || '',
+    province: profile.province || '',
+    schoolType: profile.schoolType,
+    academicYear: profile.academicYear || '',
+  });
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [questionDraft, setQuestionDraft] = useState(() => getSecurityQuestion() || '');
+  const [answerDraft, setAnswerDraft] = useState('');
+  const [questionMsg, setQuestionMsg] = useState('');
+  const [fontScale, setFontScaleState] = useState<FontScale>(() => getFontScale());
+
+  useEffect(() => {
+    setForm({
+      schoolName: profile.schoolName || '',
+      province: profile.province || '',
+      schoolType: profile.schoolType,
+      academicYear: profile.academicYear || '',
+    });
+  }, [profile]);
+
+  const identity = getIdentityState(tier);
+  const identityLocked = !identity.allowed;
+
+  const saveSecurityQuestion = async () => {
+    try {
+      await setSecurityQuestion(questionDraft, answerDraft);
+      setQuestionMsg('تم حفظ سؤال الأمان.');
+      setAnswerDraft('');
+    } catch (err: any) {
+      setQuestionMsg(err?.message || 'تعذر حفظ سؤال الأمان.');
+    }
+  };
+
+  const saveProfileChanges = () => {
+    onSaveProfile?.({
+      schoolName: form.schoolName.trim(),
+      province: form.province.trim(),
+      schoolType: form.schoolType,
+      academicYear: form.academicYear,
+    });
+    markIdentityChanged();
+    setProfileSaved(true);
+    window.setTimeout(() => setProfileSaved(false), 3500);
+  };
 
   const clearLockFields = () => {
     setLockCurrent('');
     setLockNext('');
     setLockConfirm('');
   };
-
   const fail = (text: string) => setLockMessage({ type: 'error', text });
 
   const handleEnableLock = async () => {
@@ -125,42 +231,436 @@ export default function SettingsView({
   };
 
   return (
-    <div className="space-y-5 animate-fade-in" dir="rtl">
-      {/* Header */}
-      <div className="card flex items-center gap-3">
-        <div className="rounded-xl bg-primary-bg p-2.5 text-primary">
-          <Settings className="h-5 w-5" />
-        </div>
-        <div>
-          <h2 className="text-sm font-black text-main">إعدادات النظام</h2>
-          <p className="text-[11px] text-muted">المظهر، مجلد الحفظ، استيراد السجلات، قفل التطبيق والتحديثات.</p>
-        </div>
-      </div>
+    <div className="space-y-5" dir="rtl">
+      <header>
+        <h1 className="text-[24px] font-black text-main">الإعدادات</h1>
+        <p className="text-[11px] text-muted mt-1">إعدادات التطبيق والبيانات</p>
+      </header>
 
-      {/* Records import */}
-      {onImportRecords && (
-        <div className="card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-primary-bg p-2.5 text-primary">
-              <Upload className="h-5 w-5" />
+      <div className="grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-5 items-start">
+        {/* Category rail */}
+        <aside className="bg-card border border-border-color rounded-2xl p-2 shadow-card lg:sticky lg:top-2">
+          {SECTIONS.map(({ id, title, subtitle, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSection(id)}
+              className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-right transition ${
+                section === id ? 'bg-primary-bg text-primary' : 'text-text-sec hover:bg-hover'
+              }`}
+            >
+              <span
+                className={`p-1.5 rounded-lg ${
+                  section === id ? 'bg-primary text-white' : 'bg-main-bg text-muted'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`block text-[12px] ${section === id ? 'font-black' : 'font-bold'}`}>
+                  {title}
+                </span>
+                <span className="block text-[9.5px] text-muted mt-0.5">{subtitle}</span>
+              </span>
+              <ArrowLeft className={`h-3.5 w-3.5 ${section === id ? 'opacity-100' : 'opacity-0'}`} />
+            </button>
+          ))}
+        </aside>
+
+        {/* Panel */}
+        <div className="space-y-4 min-w-0">
+          {section === 'profile' && (
+            <>
+              <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card">
+                <div className="flex items-center gap-4">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-bg text-lg font-black text-primary">
+                    {(profile.fullName || 'م').trim().charAt(0)}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-black text-text-main">{profile.fullName || '—'}</h2>
+                    <p className="text-[11px] text-muted mt-0.5">
+                      {profile.counselorGender === 'FEMALE' ? 'مرشدة تربوية' : 'مرشد تربوي'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => onNavigate?.('SUBSCRIPTION')}
+                    className="ms-auto flex items-center gap-1.5 rounded-full bg-[#FBF3DD] px-3 py-1.5 text-[10px] font-bold text-[#8A6D00]"
+                  >
+                    <Crown className="h-3.5 w-3.5" /> الترقية
+                  </button>
+                </div>
+
+                <div className="mt-5 space-y-3">
+                  {identityLocked && (
+                    <div className="rounded-xl border border-border-color bg-main-bg/70 px-4 py-3 flex items-start gap-2.5">
+                      <ShieldOff className="h-4 w-4 text-[#8A6D00] shrink-0 mt-0.5" />
+                      <div className="flex-1">
+                        <p className="text-[11px] font-bold text-text-sec leading-6">
+                          {identity.reason === 'free'
+                            ? 'تعديل اسم المدرسة والنوع والمحافظة والعام الدراسي متاح في النسخة الكاملة.'
+                            : `يمكن التعديل مرة كل 7 أشهر — التعديل القادم بعد ${identity.daysLeft} يوماً${
+                                identity.availableAt
+                                  ? ` (${identity.availableAt.toLocaleDateString('ar-IQ')})`
+                                  : ''
+                              }.`}
+                        </p>
+                        {identity.reason === 'free' && (
+                          <button
+                            onClick={() => onNavigate?.('SUBSCRIPTION')}
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-primary"
+                          >
+                            <Crown className="h-3.5 w-3.5" /> ترقية إلى النسخة الكاملة
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="block text-[10px] font-bold text-muted mb-1.5">اسم المدرسة</span>
+                      <input
+                        value={form.schoolName}
+                        onChange={(e) => setForm({ ...form, schoolName: e.target.value })}
+                        disabled={identityLocked}
+                        className={`${inputCls} disabled:opacity-60`}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[10px] font-bold text-muted mb-1.5">نوع المدرسة</span>
+                      <select
+                        value={form.schoolType}
+                        onChange={(e) => setForm({ ...form, schoolType: e.target.value as CounselorProfile['schoolType'] })}
+                        disabled={identityLocked}
+                        className={`${inputCls} disabled:opacity-60`}
+                      >
+                        <option value="PRIMARY">ابتدائية</option>
+                        <option value="MIDDLE">متوسطة</option>
+                        <option value="HIGH">إعدادية</option>
+                        <option value="SECONDARY">ثانوية</option>
+                        <option value="KINDERGARTEN">روضة</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="block text-[10px] font-bold text-muted mb-1.5">المحافظة / المدينة</span>
+                      <select
+                        value={form.province}
+                        onChange={(e) => setForm({ ...form, province: e.target.value })}
+                        disabled={identityLocked}
+                        className={`${inputCls} disabled:opacity-60`}
+                      >
+                        <option value="">— اختر المدينة —</option>
+                        {PROVINCES.map((province) => (
+                          <option key={province} value={province}>{province}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="block text-[10px] font-bold text-muted mb-1.5">العام الدراسي</span>
+                      <select
+                        value={form.academicYear}
+                        onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+                        disabled={identityLocked}
+                        className={`${inputCls} disabled:opacity-60`}
+                      >
+                        <option value="">— اختر العام —</option>
+                        {form.academicYear && !ACADEMIC_YEARS.includes(form.academicYear) && (
+                          <option value={form.academicYear}>{yearLabel(form.academicYear)}</option>
+                        )}
+                        {ACADEMIC_YEARS.map((year) => (
+                          <option key={year} value={year}>{yearLabel(year)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={saveProfileChanges}
+                      disabled={identityLocked}
+                      className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white hover:bg-primary-hover disabled:opacity-50"
+                    >
+                      حفظ البيانات
+                    </button>
+                    {profileSaved && (
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-primary">
+                        <Check className="h-3.5 w-3.5" /> تم الحفظ
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-card border border-border-color rounded-2xl p-5 shadow-card flex items-center gap-3">
+                <Bell className="h-4 w-4 text-primary" />
+                <p className="text-[11px] text-text-sec flex-1">
+                  عدد الطلبة المسجلين: {students.length} — بيانات المرشد نفسها ثابتة بعد التسجيل.
+                </p>
+              </div>
+            </>
+          )}
+
+          {section === 'security' && (
+            <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-4">
+              <div className="flex items-center justify-between border-b border-divider-color pb-3">
+                <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-primary" /> قفل التطبيق
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                    lockEnabled ? 'bg-primary-bg text-primary' : 'bg-hover text-muted'
+                  }`}
+                >
+                  {lockEnabled ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldOff className="h-3.5 w-3.5" />}
+                  {lockEnabled ? 'مفعّل' : 'غير مفعّل'}
+                </span>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-muted">
+                عند التفعيل لن يُفتح مُرشد إلا بكلمة القفل التي تحددها. يمكنك استخدام الأرقام أو الحروف، بحد أدنى 8 محارف.
+              </p>
+
+              <div className="grid md:grid-cols-3 gap-3">
+                {lockEnabled && (
+                  <input
+                    type="password"
+                    value={lockCurrent}
+                    onChange={(e) => setLockCurrent(e.target.value)}
+                    placeholder="كلمة القفل الحالية"
+                    className={inputCls}
+                  />
+                )}
+                <input
+                  type="password"
+                  value={lockNext}
+                  onChange={(e) => setLockNext(e.target.value)}
+                  placeholder={lockEnabled ? 'كلمة القفل الجديدة' : 'كلمة القفل'}
+                  className={inputCls}
+                />
+                <input
+                  type="password"
+                  value={lockConfirm}
+                  onChange={(e) => setLockConfirm(e.target.value)}
+                  placeholder="تأكيد كلمة القفل"
+                  className={inputCls}
+                />
+              </div>
+
+              {lockMessage && (
+                <div
+                  className={`rounded-xl border px-3 py-2.5 text-[11px] font-bold ${
+                    lockMessage.type === 'success'
+                      ? 'border-primary/20 bg-primary-bg text-primary'
+                      : 'border-danger/20 bg-danger-bg text-danger'
+                  }`}
+                >
+                  {lockMessage.text}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {lockEnabled ? (
+                  <>
+                    <button
+                      onClick={handleChangeLock}
+                      disabled={lockBusy}
+                      className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white hover:bg-primary-hover disabled:opacity-60"
+                    >
+                      {lockBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                      تغيير كلمة القفل
+                    </button>
+                    <button
+                      onClick={handleDisableLock}
+                      disabled={lockBusy}
+                      className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-bg px-4 py-2.5 text-xs font-bold text-danger disabled:opacity-60"
+                    >
+                      <ShieldOff className="h-4 w-4" /> تعطيل القفل
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={handleEnableLock}
+                    disabled={lockBusy}
+                    className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white hover:bg-primary-hover disabled:opacity-60"
+                  >
+                    {lockBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                    تفعيل قفل التطبيق
+                  </button>
+                )}
+              </div>
+
+              <div className="border-t border-divider-color pt-4 space-y-3">
+                <h3 className="text-xs font-black text-text-main">سؤال الأمان</h3>
+                <p className="text-[10px] text-muted">
+                  يمكنك إعداد سؤال الأمان دون تفعيل قفل التطبيق، ويُستخدم لاستعادة الوصول عند نسيان كلمة القفل.
+                </p>
+                <p className="text-[10px] text-muted">
+                  السؤال الحالي: {getSecurityQuestion() || 'غير محدد بعد'}
+                </p>
+                <div className="grid md:grid-cols-2 gap-3">
+                  <select
+                    value={questionDraft}
+                    onChange={(e) => setQuestionDraft(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">— اختر سؤالاً —</option>
+                    {SECURITY_QUESTIONS.map((question) => (
+                      <option key={question} value={question}>{question}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={answerDraft}
+                    onChange={(e) => setAnswerDraft(e.target.value)}
+                    placeholder="الإجابة"
+                    className={inputCls}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={saveSecurityQuestion}
+                  className="rounded-xl border border-border-color bg-main-bg px-4 py-2.5 text-xs font-bold text-text-sec hover:bg-hover"
+                >
+                  حفظ سؤال الأمان
+                </button>
+                {questionMsg && <p className="text-[10px] font-bold text-primary">{questionMsg}</p>}
+              </div>
             </div>
-            <div>
-              <h3 className="text-xs font-black text-main">استيراد سجلات من ملفات</h3>
-              <p className="mt-0.5 text-[10.5px] text-muted">
+          )}
+
+          {section === 'appearance' && (
+            <>
+              <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-4">
+                <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                  <Palette className="h-4 w-4 text-primary" /> مظهر البرنامج
+                </h2>
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { id: 'light' as Theme, label: 'فاتح', icon: Sun },
+                    { id: 'dark' as Theme, label: 'داكن', icon: Moon },
+                    { id: 'auto' as Theme, label: 'تلقائي', icon: MonitorSmartphone },
+                  ].map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => onThemeChange(id)}
+                      className={`flex items-center justify-center gap-2 rounded-xl border p-4 text-xs font-bold transition ${
+                        theme === id
+                          ? 'border-primary bg-primary-bg text-primary'
+                          : 'border-border-color bg-card text-text-sec hover:bg-hover'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" /> {label}
+                      {theme === id && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-muted">
+                  التلقائي: الوضع الداكن من 5:00 مساءً حتى 6:00 صباحاً، والفاتح بقية اليوم.
+                </p>
+              </div>
+
+              <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-3">
+                <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                  <Type className="h-4 w-4 text-primary" /> حجم الخط
+                </h2>
+                <p className="text-[10px] text-muted">اختر الحجم المريح للقراءة داخل البرنامج.</p>
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { id: 'normal' as FontScale, label: 'عادي' },
+                    { id: 'large' as FontScale, label: 'كبير' },
+                    { id: 'larger' as FontScale, label: 'أكبر' },
+                  ].map(({ id, label }) => (
+                    <button
+                      key={id}
+                      onClick={() => {
+                        setFontScale(id);
+                        setFontScaleState(id);
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-xl border p-4 text-xs font-bold transition ${
+                        fontScale === id
+                          ? 'border-primary bg-primary-bg text-primary'
+                          : 'border-border-color bg-card text-text-sec hover:bg-hover'
+                      }`}
+                    >
+                      {label}
+                      {fontScale === id && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-3">
+                <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                  <FolderOpen className="h-4 w-4 text-primary" /> مجلد حفظ السجلات
+                </h2>
+                <div className="flex items-center gap-2 rounded-xl border border-border-color bg-main-bg px-3 py-2.5">
+                  <FolderOpen className="h-4 w-4 shrink-0 text-muted" />
+                  <span className="truncate font-mono text-[11px] font-bold text-text-sec" title={saveFolder}>
+                    {saveFolder || 'سطح المكتب \\ سجلات مرشد (الافتراضي)'}
+                  </span>
+                </div>
+                <button
+                  onClick={onPickSaveFolder}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-border-color px-4 py-2.5 text-xs font-bold text-text-sec hover:bg-hover"
+                >
+                  <FolderOpen className="h-4 w-4" /> تغيير المجلد
+                </button>
+              </div>
+            </>
+          )}
+
+          {section === 'subscription' && (
+            <SubscriptionView
+              status={activationStatus}
+              tier={tier}
+              onRetry={() => onRetryActivation?.()}
+              onSubmit={async (data) => {
+                await onSubmitSubscription?.(data);
+              }}
+            />
+          )}
+
+          {section === 'backup' && <BackupSyncView />}
+
+          {section === 'about' && (
+            <AboutView
+              onNavigate={onNavigate || (() => undefined)}
+              profile={profile}
+              tier={tier}
+              appVersion={appVersion}
+            />
+          )}
+
+          {section === 'updates' && (
+            <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-3">
+              <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                <RefreshCw className="h-4 w-4 text-primary" /> التحديثات
+              </h2>
+              <UpdateSettingsView />
+              <p className="text-[10px] text-muted">الإصدار الحالي: v{appVersion}</p>
+            </div>
+          )}
+
+          {section === 'data' && (
+            <div className="bg-card border border-border-color rounded-2xl p-6 shadow-card space-y-4">
+              <h2 className="text-sm font-black text-text-main flex items-center gap-2">
+                <Database className="h-4 w-4 text-primary" /> استيراد السجلات
+              </h2>
+              <p className="text-[11px] leading-relaxed text-muted">
                 ارفع ملف DOCX أو Excel لكل سجل إرشادي، ويعبئ التطبيق السجل بالبيانات المتعرّف عليها.
               </p>
+              {onImportRecords && (
+                <button
+                  onClick={() => setShowRecordsImport(true)}
+                  className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white hover:bg-primary-hover"
+                >
+                  <Upload className="h-4 w-4" /> فتح نافذة الاستيراد
+                </button>
+              )}
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowRecordsImport(true)}
-            className="btn-primary flex shrink-0 items-center gap-1.5"
-          >
-            <Upload className="h-4 w-4" />
-            فتح نافذة الاستيراد
-          </button>
+          )}
         </div>
-      )}
+      </div>
 
       {showRecordsImport && onImportRecords && (
         <RecordsImportModal
@@ -171,217 +671,17 @@ export default function SettingsView({
           }}
         />
       )}
+    </div>
+  );
+}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Appearance */}
-        <div className="card space-y-4">
-          <div className="flex items-center gap-2 border-b border-divider-color pb-3">
-            <Palette className="h-4 w-4 text-primary" />
-            <h3 className="text-xs font-black text-main">مظهر البرنامج</h3>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              onClick={() => onThemeChange('light')}
-              className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-bold transition-all ${
-                theme === 'light'
-                  ? 'border-primary bg-primary-bg text-primary'
-                  : 'border-border-color bg-card-elevated text-secondary hover:bg-hover'
-              }`}
-            >
-              <Sun className="h-4 w-4" />
-              فاتح
-            </button>
-            <button
-              onClick={() => onThemeChange('dark')}
-              className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-bold transition-all ${
-                theme === 'dark'
-                  ? 'border-primary bg-primary-bg text-primary'
-                  : 'border-border-color bg-card-elevated text-secondary hover:bg-hover'
-              }`}
-            >
-              <Moon className="h-4 w-4" />
-              داكن
-            </button>
-          </div>
-          <p className="text-[10px] text-muted">يُحفظ اختيار المظهر تلقائياً ويُطبَّق عند كل تشغيل.</p>
-        </div>
-
-        {/* Save folder */}
-        <div className="card space-y-4">
-          <div className="flex items-center gap-2 border-b border-divider-color pb-3">
-            <HardDrive className="h-4 w-4 text-primary" />
-            <h3 className="text-xs font-black text-main">مجلد حفظ السجلات</h3>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-border-color bg-card-elevated px-3 py-2.5">
-            <FolderOpen className="h-4 w-4 shrink-0 text-muted" />
-            <span className="truncate font-mono text-[11px] font-bold text-secondary" title={saveFolder}>
-              {saveFolder || 'سطح المكتب \\ سجلات مرشد (الافتراضي)'}
-            </span>
-          </div>
-          <button
-            onClick={onPickSaveFolder}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-color bg-card-elevated px-4 py-2.5 text-xs font-bold text-secondary transition-colors hover:bg-hover"
-          >
-            <FolderOpen className="h-4 w-4" />
-            تغيير المجلد
-          </button>
-          <p className="text-[10px] text-muted">تُحفظ جميع السجلات المصدّرة والنسخ الاحتياطية في هذا المسار.</p>
-        </div>
-      </div>
-
-      {/* App lock */}
-      <div className="card space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider-color pb-3">
-          <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-primary" />
-            <h3 className="text-xs font-black text-main">قفل التطبيق</h3>
-          </div>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ring-1 ${
-              lockEnabled
-                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:ring-emerald-900/40'
-                : 'bg-card-elevated text-muted ring-border-color'
-            }`}
-          >
-            {lockEnabled ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldOff className="h-3.5 w-3.5" />}
-            {lockEnabled ? 'مفعّل' : 'غير مفعّل'}
-          </span>
-        </div>
-
-        <p className="text-[11px] leading-relaxed text-muted">
-          عند التفعيل، لن يُفتح مُرْشِد إلا بكلمة القفل التي تحددها. يمكن أن تكون أرقاماً أو حروفاً أو كليهما.
-        </p>
-
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {lockEnabled && (
-            <div>
-              <label className="form-label !mb-1.5">كلمة القفل الحالية</label>
-              <input
-                type="password"
-                value={lockCurrent}
-                onChange={(e) => setLockCurrent(e.target.value)}
-                placeholder="••••••"
-                autoComplete="off"
-                className="form-input"
-              />
-            </div>
-          )}
-          <div>
-            <label className="form-label !mb-1.5">
-              {lockEnabled ? 'كلمة القفل الجديدة' : 'كلمة القفل'}
-            </label>
-            <input
-              type="password"
-              value={lockNext}
-              onChange={(e) => setLockNext(e.target.value)}
-              placeholder="4 أحرف على الأقل"
-              autoComplete="new-password"
-              className="form-input"
-            />
-          </div>
-          <div>
-            <label className="form-label !mb-1.5">تأكيد كلمة القفل</label>
-            <input
-              type="password"
-              value={lockConfirm}
-              onChange={(e) => setLockConfirm(e.target.value)}
-              placeholder="أعد كتابة كلمة القفل"
-              autoComplete="new-password"
-              className="form-input"
-            />
-          </div>
-        </div>
-
-        {lockMessage && (
-          <div
-            className={`rounded-xl border px-3 py-2.5 text-[11px] font-bold ${
-              lockMessage.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-400'
-                : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-400'
-            }`}
-          >
-            {lockMessage.text}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          {lockEnabled ? (
-            <>
-              <button
-                onClick={handleChangeLock}
-                disabled={lockBusy}
-                className="btn-primary flex items-center gap-2 !px-4 !py-2.5 text-xs disabled:opacity-60"
-              >
-                {lockBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                تغيير كلمة القفل
-              </button>
-              <button
-                onClick={handleDisableLock}
-                disabled={lockBusy}
-                className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-400"
-              >
-                <ShieldOff className="h-4 w-4" />
-                تعطيل القفل
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={handleEnableLock}
-              disabled={lockBusy}
-              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-            >
-              {lockBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-              تفعيل قفل التطبيق
-            </button>
-          )}
-          <p className="text-[10px] text-muted">لا تنسَ كلمة القفل — لا يمكن استعادتها.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Updates */}
-        <div className="card space-y-3">
-          <div className="flex items-center gap-2 border-b border-divider-color pb-3">
-            <RefreshCw className="h-4 w-4 text-primary" />
-            <h3 className="text-xs font-black text-main">التحديثات</h3>
-          </div>
-          <UpdateSettingsView />
-        </div>
-
-        {/* About */}
-        <div className="card space-y-3">
-          <div className="flex items-center gap-2 border-b border-divider-color pb-3">
-            <Info className="h-4 w-4 text-primary" />
-            <h3 className="text-xs font-black text-main">حول النظام</h3>
-          </div>
-          <div className="space-y-2.5 text-[11px]">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-secondary">اسم النظام</span>
-              <span className="font-bold text-primary">Murshid — مرشد</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-secondary">الإصدار</span>
-              <span className="font-mono font-bold text-main">v{appVersion}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-secondary">المدرسة</span>
-              <span className="truncate font-bold text-main">{profile.schoolName || '—'}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-secondary">المطور</span>
-              <a
-                href="https://jalalamanj.online"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 font-bold text-primary hover:opacity-80"
-              >
-                Jalal Amanj
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
+function Field({ label, value, icon: Icon }: { label: string; value?: string; icon?: typeof User }) {
+  return (
+    <div className="rounded-xl border border-border-color bg-main-bg/50 px-4 py-3">
+      <p className="text-[9.5px] font-bold text-muted flex items-center gap-1.5">
+        {Icon && <Icon className="h-3 w-3" />} {label}
+      </p>
+      <p className="text-[12px] font-bold text-text-main mt-1 truncate">{value || '—'}</p>
     </div>
   );
 }

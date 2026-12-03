@@ -4,7 +4,7 @@
  *
  * CounselingSessionFormView — 8-field counseling session form (create / edit).
  * Fields: session title, general objective, specific objectives,
- * activities/strategies, beneficiary dropdown, date, activity, evaluation.
+ * activities/strategies, beneficiary (free text), date, activity, evaluation.
  */
 
 import { useState } from 'react';
@@ -13,16 +13,6 @@ import {
 } from 'lucide-react';
 import { CounselingSession } from '../types';
 import { getNextSessionNumber } from '../lib/storage';
-
-const BENEFICIARY_OPTIONS = [
-  'صف دراسي',
-  'شعبة دراسية',
-  'طلاب محددون (قائمة)',
-  'طالب فردي',
-  'ولي أمر',
-  'معلم',
-  'أخرى',
-];
 
 const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const TODAY = new Date().toISOString().split('T')[0];
@@ -50,8 +40,11 @@ export default function CounselingSessionFormView({
   const [generalObjective, setGeneralObjective] = useState(existing?.generalObjective || '');
   const [specificObjectives, setSpecificObjectives] = useState(existing?.specificObjectives || '');
   const [activitiesStrategies, setActivitiesStrategies] = useState(existing?.activitiesStrategies || '');
-  const [beneficiary, setBeneficiary] = useState(existing?.beneficiary || '');
-  const [beneficiaryOther, setBeneficiaryOther] = useState(existing?.beneficiaryOther || '');
+  const [beneficiary, setBeneficiary] = useState(
+    existing?.beneficiary === 'أخرى'
+      ? existing?.beneficiaryOther || ''
+      : existing?.beneficiary || ''
+  );
   const [sessionDate, setSessionDate] = useState(existing?.sessionDate || TODAY);
   const [activity, setActivity] = useState(existing?.activity || '');
   const [evaluation, setEvaluation] = useState(existing?.evaluation || '');
@@ -66,7 +59,7 @@ export default function CounselingSessionFormView({
     specificObjectives,
     activitiesStrategies,
     beneficiary,
-    beneficiaryOther,
+    beneficiaryOther: '',
     sessionDate,
     activity,
     evaluation,
@@ -76,7 +69,7 @@ export default function CounselingSessionFormView({
 
   const validate = (): boolean => {
     if (!sessionTitle.trim()) { setError('الرجاء إدخال عنوان الجلسة الإرشادية.'); return false; }
-    if (!beneficiary) { setError('الرجاء تحديد المستفيد من الجلسة.'); return false; }
+    if (!beneficiary.trim()) { setError('الرجاء تحديد المستفيد من الجلسة.'); return false; }
     if (!sessionDate) { setError('الرجاء تحديد تاريخ الجلسة.'); return false; }
     setError('');
     return true;
@@ -153,24 +146,12 @@ export default function CounselingSessionFormView({
             className={inputCls} />
         </div>
 
-        {/* Row 3: Beneficiary + Other */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className={labelCls}>المستفيد من الجلسة الإرشادية <span className="text-rose-500">*</span></label>
-            <select value={beneficiary} onChange={e => { setBeneficiary(e.target.value); if (e.target.value !== 'أخرى') setBeneficiaryOther(''); }}
-              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:border-office-blue dark:focus:border-blue-500 transition-colors appearance-none">
-              <option value="">— اختر المستفيد —</option>
-              {BENEFICIARY_OPTIONS.map(b => <option key={b} value={b}>{b}</option>)}
-            </select>
-          </div>
-          {beneficiary === 'أخرى' && (
-            <div className="space-y-1 animate-fade-in">
-              <label className={labelCls}>حدد المستفيد (نص حر)</label>
-              <input type="text" value={beneficiaryOther} onChange={e => setBeneficiaryOther(e.target.value)}
-                placeholder="اكتب هنا..."
-                className={inputCls} />
-            </div>
-          )}
+        {/* Row 3: Beneficiary (free text) */}
+        <div className="space-y-1">
+          <label className={labelCls}>المستفيد من الجلسة الإرشادية <span className="text-rose-500">*</span></label>
+          <input type="text" value={beneficiary} onChange={e => setBeneficiary(e.target.value)}
+            placeholder="مثال: طالب فردي، صف الخامس — شعبة أ، مجموعة طلاب، أولياء أمور..."
+            className={inputCls} />
         </div>
 
         {/* Row 4: General Objective */}

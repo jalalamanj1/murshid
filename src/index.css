@@ -185,8 +185,8 @@
 }
 
 body, body *:not(input):not(textarea):not(select):not([contenteditable]) {
-  -webkit-user-select: text;
-  user-select: text;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 button, [role="button"], .btn-primary, .btn-secondary, .btn-danger, .nav-item {
@@ -498,3 +498,13 @@ body {
   tr { page-break-inside: avoid !important; break-inside: avoid !important; }
   @page { size: portrait; margin: 10mm; }
 }
+
+/* Desktop font size: scale the content area only so the header stays intact. */
+html[data-font-scale='large'] main { zoom: 1.06; }
+html[data-font-scale='larger'] main { zoom: 1.12; }
+
+
+/* Desktop: selection is disabled everywhere except real text fields. */
+* { -webkit-user-select: none; user-select: none; }
+input, textarea, select, option, [contenteditable='true'], .selectable-text { -webkit-user-select: text; user-select: text; }
+

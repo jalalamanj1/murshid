@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, safeStorage, protocol, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, safeStorage, protocol, session, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -1247,6 +1247,31 @@ ipcMain.handle('window:minimize', () => {
 
 ipcMain.handle('window:close', () => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+});
+
+ipcMain.handle('window:content-protection', (_event, enabled) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setContentProtection(Boolean(enabled));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+});
+
+ipcMain.handle('notify:show', (_event, payload = {}) => {
+  try {
+    if (!Notification.isSupported()) return false;
+    new Notification({
+      title: String(payload.title || 'مرشد'),
+      body: String(payload.body || ''),
+    }).show();
+    return true;
+  } catch {
+    return false;
+  }
 });
 
 const sessionManager = require('./session-manager.cjs');

@@ -137,8 +137,8 @@ const TRANSFORMATIONS = {
       privategoals: (r) => r.specificObjectives || '',
       strategies: (r) => r.activitiesStrategies || '',
       beneficial: (r) => {
-        if (r.beneficiary === 'other') return r.beneficiaryOther || '';
-        return r.beneficiary || '';
+        if (r.beneficiary === 'other' || r.beneficiary === 'أخرى') return r.beneficiaryOther || r.beneficiary || '';
+        return r.beneficiary || r.beneficiaryOther || '';
       },
       date: (r) => r.sessionDate || '',
       activity: (r) => r.activity || '',
@@ -150,8 +150,8 @@ const TRANSFORMATIONS = {
       privategoals: (r) => r.specificObjectives || '',
       strategies: (r) => r.activitiesStrategies || '',
       beneficial: (r) => {
-        if (r.beneficiary === 'other') return r.beneficiaryOther || '';
-        return r.beneficiary || '';
+        if (r.beneficiary === 'other' || r.beneficiary === 'أخرى') return r.beneficiaryOther || r.beneficiary || '';
+        return r.beneficiary || r.beneficiaryOther || '';
       },
       date: (r) => r.sessionDate || '',
       activity: (r) => r.activity || '',

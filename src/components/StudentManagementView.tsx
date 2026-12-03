@@ -34,13 +34,17 @@ interface StudentManagementViewProps {
   onDeleteStudents?: (ids: string[], deleteRelatedRecords?: boolean) => void;
   getStudentRelatedCount?: (ids: string[]) => number;
   onOpenRecords?: () => void;
+  initialAction?: 'add' | null;
+  onClearInitialAction?: () => void;
 }
 
 type SortField = 'fullName' | 'classGrade' | 'birthDate' | 'createdAt';
 type SortDir = 'asc' | 'desc';
 
 export default function StudentManagementView({
-  students, records, profile, onAddStudent, onImportStudents, onUpdateStudent, onDeleteStudent, onDeleteStudents, getStudentRelatedCount, onOpenRecords
+  students, records, profile, onAddStudent, onImportStudents, onUpdateStudent, onDeleteStudent, onDeleteStudents, getStudentRelatedCount, onOpenRecords,
+  initialAction,
+  onClearInitialAction,
 }: StudentManagementViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<SortField>('fullName');
@@ -59,6 +63,14 @@ export default function StudentManagementView({
   const [viewingStudent, setViewingStudent] = useState<Student | null>(null);
   const [printStudent, setPrintStudent] = useState<Student | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
+
+  useEffect(() => {
+    if (initialAction !== 'add') return;
+    setEditingStudent(null);
+    setShowAddDialog(true);
+    onClearInitialAction?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAction]);
 
   const [formName, setFormName] = useState('');
   const [formGrade, setFormGrade] = useState('');

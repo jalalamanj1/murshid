@@ -44,6 +44,8 @@ interface RepoLibraryViewProps {
   mode?: 'library' | 'covers';
   /** Values injected into cover documents before saving/printing. */
   coverValues?: Record<string, string>;
+  /** Hide the page title when embedded in a workspace. */
+  hideTitle?: boolean;
 }
 
 function extensionOf(name: string): string {
@@ -127,6 +129,7 @@ export default function RepoLibraryView({
   title,
   mode = 'library',
   coverValues,
+  hideTitle = false,
 }: RepoLibraryViewProps) {
   const api = (window as any).electronAPI;
   const [files, setFiles] = useState<RepoFile[]>([]);
@@ -276,9 +279,11 @@ export default function RepoLibraryView({
         </div>
       )}
 
-      <header>
-        <h1 className="text-[24px] font-black leading-tight text-main">{title}</h1>
-      </header>
+      {!hideTitle && (
+        <header>
+          <h1 className="text-[24px] font-black leading-tight text-main">{title}</h1>
+        </header>
+      )}
 
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-bg px-4 py-3">

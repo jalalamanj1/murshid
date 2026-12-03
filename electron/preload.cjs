@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   clearActivationState: () => ipcRenderer.invoke('activation-state:clear'),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
+  setContentProtection: (enabled) => ipcRenderer.invoke('window:content-protection', enabled),
+  showNotification: (payload) => ipcRenderer.invoke('notify:show', payload),
 
   // ── Session Management ──────────────────────────────────────────
   createSession: (title) => ipcRenderer.invoke('session:create', title),

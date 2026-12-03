@@ -14,7 +14,13 @@ export type ActiveModule =
   | 'DRIVE_LETTERS'
   | 'DRIVE_FILES'
   | 'SETTINGS'
-  | 'NOTIFICATIONS';
+  | 'NOTIFICATIONS'
+  | 'LIBRARY'
+  | 'MORE'
+  | 'SUBSCRIPTION'
+  | 'CERTIFICATES'
+  | 'ABOUT'
+  | 'TODO';
 
 export interface CounselorProfile {
   fullName: string;

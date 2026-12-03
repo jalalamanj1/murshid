@@ -2,17 +2,14 @@ import React, { useState } from 'react';
 import { User, School, Calendar, MapPin, Sparkles } from 'lucide-react';
 import { CounselorProfile } from '../types';
 import { saveProfile } from '../lib/storage';
+import { PROVINCES } from '../lib/provinces';
+import { ACADEMIC_YEARS, yearLabel } from '../lib/academicYears';
 
 interface RegistrationViewProps {
   onComplete: (profile: CounselorProfile) => void;
 }
 
-const IRAQ_PROVINCES = [
-  'بغداد', 'نينوى', 'البصرة', 'ذي قار', 'بابل', 
-  'الأنبار', 'النجف', 'كربلاء', 'صلاح الدين', 'كركوك', 
-  'ميسان', 'المثنى', 'القادسية', 'واسط', 'ديالى', 
-  'دهوك', 'أربيل', 'السليمانية'
-];
+const IRAQ_PROVINCES = PROVINCES;
 
 export default function RegistrationView({ onComplete }: RegistrationViewProps) {
   const [fullName, setFullName] = useState('');
@@ -21,10 +18,7 @@ export default function RegistrationView({ onComplete }: RegistrationViewProps) 
   const [schoolType, setSchoolType] = useState<'PRIMARY' | 'MIDDLE' | 'HIGH' | 'SECONDARY' | 'KINDERGARTEN'>('MIDDLE');
   const currentYear = new Date().getFullYear();
   // At least through 2040-2041, and always starting from the current year.
-  const academicYears = Array.from(
-    { length: Math.max(1, 2041 - currentYear) },
-    (_, i) => `${currentYear + i}-${currentYear + i + 1}`
-  );
+  const academicYears = ACADEMIC_YEARS;
   const [academicYear, setAcademicYear] = useState(`${currentYear}-${currentYear + 1}`);
   const [counselorGender, setCounselorGender] = useState<'MALE' | 'FEMALE'>('MALE');
   const [error, setError] = useState('');
@@ -167,6 +161,7 @@ export default function RegistrationView({ onComplete }: RegistrationViewProps) 
                 <option value="MIDDLE">المرحلة المتوسطة</option>
                 <option value="HIGH">المرحلة الإعدادية</option>
                 <option value="SECONDARY">المرحلة الثانوية (متوسط + إعدادي)</option>
+                <option value="KINDERGARTEN">روضة</option>
               </select>
             </div>
 
@@ -180,7 +175,7 @@ export default function RegistrationView({ onComplete }: RegistrationViewProps) 
               >
                 {academicYears.map((year) => (
                   <option key={year} value={year}>
-                    {year.replace('-', ' - ')}
+                    {yearLabel(year)}
                   </option>
                 ))}
               </select>
